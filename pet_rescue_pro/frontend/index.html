@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PetRescue Frontend</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Runtime API base override: set a meta tag <meta name="api-base" content="https://api.example.com/api"> or the host can inject window.__API_BASE prior to loading the app -->
+    <script>
+      (function () {
+        try {
+          var meta = document.querySelector('meta[name="api-base"]');
+          if (meta && meta.getAttribute('content')) {
+            window.__API_BASE = meta.getAttribute('content');
+          }
+          // hosting providers can also inject window.__API_BASE before this script runs
+        } catch (e) {
+          // no-op
+        }
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
