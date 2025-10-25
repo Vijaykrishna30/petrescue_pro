@@ -82,6 +82,12 @@ if 'test' in sys.argv:
 # ---------- Custom user model ----------
 AUTH_USER_MODEL = "pet_rescue_app.User"
 
+# ---------- Authentication backends ----------
+AUTHENTICATION_BACKENDS = [
+    'pet_rescue_app.backends.EmailBackend',  # Custom backend for email login
+    'django.contrib.auth.backends.ModelBackend',  # Default backend
+]
+
 # ---------- REST Framework & JWT ----------
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (

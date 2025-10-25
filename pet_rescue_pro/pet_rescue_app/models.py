@@ -69,11 +69,29 @@ class Notification(models.Model):
 
 
 class Feedback(models.Model):
-    """Simple feedback model for users to send messages to admins."""
+    """Enhanced feedback model for user stories with images."""
     user = models.ForeignKey('User', on_delete=models.CASCADE, related_name='feedbacks')
-    subject = models.CharField(max_length=255)
-    message = models.TextField()
+    title = models.CharField(max_length=255)  # Changed from subject
+    description = models.TextField()  # Changed from message
+    image = models.ImageField(upload_to='feedback/', null=True, blank=True)
+    is_anonymous = models.BooleanField(default=False)
     created_on = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        ordering = ['-created_on']
+
     def __str__(self):
-        return f"Feedback from {self.user.username}: {self.subject}"
+        return f"Story: {self.title} by {self.user.username if not self.is_anonymous else 'Anonymous'}"
+
+
+class Favourite(models.Model):
+    """Model for users to save their favourite pets."""
+    user = models.ForeignKey('User', on_delete=models.CASCADE, related_name='favourites')
+    pet = models.ForeignKey(Pet, on_delete=models.CASCADE, related_name='favourited_by')
+    created_on = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'pet')  # Prevent duplicate favourites
+
+    def __str__(self):
+        return f"{self.user.username} favourited {self.pet.name}"

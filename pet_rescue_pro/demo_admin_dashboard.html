@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pet Rescue Pro - Admin Dashboard Demo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .gradient-text {
+            background: linear-gradient(135deg, #14b8a6, #0891b2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div class="min-h-screen flex">
+        <!-- Sidebar -->
+        <div class="w-64 bg-teal-600 text-white">
+            <div class="p-6 bg-teal-700">
+                <h1 class="text-xl font-bold">Admin Panel</h1>
+            </div>
+            <nav class="mt-8">
+                <a href="#" class="flex items-center px-6 py-3 bg-teal-700 border-r-4 border-white">
+                    <span class="mr-3">🏠</span>
+                    Dashboard
+                </a>
+                <a href="#" class="flex items-center px-6 py-3 text-teal-100 hover:bg-teal-700">
+                    <span class="mr-3">🐾</span>
+                    Manage Pets
+                </a>
+                <a href="#" class="flex items-center px-6 py-3 text-teal-100 hover:bg-teal-700">
+                    <span class="mr-3">👥</span>
+                    Users
+                </a>
+                <a href="#" class="flex items-center px-6 py-3 text-teal-100 hover:bg-teal-700">
+                    <span class="mr-3">🔔</span>
+                    Notifications
+                </a>
+            </nav>
+        </div>
+
+        <!-- Main Content -->
+        <div class="flex-1">
+            <!-- Top Bar -->
+            <div class="bg-white shadow-sm border-b border-gray-200 p-6">
+                <h1 class="text-2xl font-semibold text-gray-900">Admin Dashboard</h1>
+                <p class="text-gray-600">Welcome back, admin</p>
+            </div>
+
+            <!-- Content -->
+            <div class="p-6">
+                <!-- Stats Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-sm font-medium text-gray-600">Total Pets</p>
+                                <p class="text-2xl font-bold text-blue-500" id="totalPets">Loading...</p>
+                            </div>
+                            <div class="p-3 bg-blue-100 rounded-lg">
+                                <span class="text-2xl">🐾</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-sm font-medium text-gray-600">Total Users</p>
+                                <p class="text-2xl font-bold text-green-500" id="totalUsers">Loading...</p>
+                            </div>
+                            <div class="p-3 bg-green-100 rounded-lg">
+                                <span class="text-2xl">👥</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-sm font-medium text-gray-600">Community Stories</p>
+                                <p class="text-2xl font-bold text-purple-500" id="totalStories">Loading...</p>
+                            </div>
+                            <div class="p-3 bg-purple-100 rounded-lg">
+                                <span class="text-2xl">💖</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-sm font-medium text-gray-600">Resolved Cases</p>
+                                <p class="text-2xl font-bold text-teal-500" id="resolvedCases">Loading...</p>
+                            </div>
+                            <div class="p-3 bg-teal-100 rounded-lg">
+                                <span class="text-2xl">✅</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Charts -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- Status Distribution -->
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-4">Pet Status Distribution</h3>
+                        <canvas id="statusChart" width="400" height="300"></canvas>
+                    </div>
+
+                    <!-- Monthly Trends -->
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <h3 class="text-lg font-semibold text-gray-900 mb-4">Monthly Pet Reports</h3>
+                        <canvas id="trendsChart" width="400" height="300"></canvas>
+                    </div>
+                </div>
+
+                <!-- Recent Activity -->
+                <div class="mt-8 bg-white rounded-lg shadow">
+                    <div class="p-6 border-b border-gray-200">
+                        <h3 class="text-lg font-semibold text-gray-900">Recent Activity</h3>
+                    </div>
+                    <div class="p-6">
+                        <div class="space-y-4" id="recentActivity">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-2 h-2 bg-green-500 rounded-full"></div>
+                                <span class="text-gray-600">Loading recent activity...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // API Base URL
+        const API_BASE = 'http://127.0.0.1:8000/api';
+        
+        // Login and get admin token
+        async function loginAdmin() {
+            try {
+                const response = await fetch(`${API_BASE}/auth/token/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        username: 'admin',
+                        password: 'admin123'
+                    })
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    return data.access;
+                } else {
+                    console.error('Login failed');
+                    return null;
+                }
+            } catch (error) {
+                console.error('Login error:', error);
+                return null;
+            }
+        }
+
+        // Fetch dashboard data
+        async function fetchDashboardData(token) {
+            try {
+                const response = await fetch(`${API_BASE}/admin/dashboard/`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.ok) {
+                    return await response.json();
+                } else {
+                    console.error('Failed to fetch dashboard data');
+                    return null;
+                }
+            } catch (error) {
+                console.error('Dashboard data error:', error);
+                return null;
+            }
+        }
+
+        // Update stats cards
+        function updateStats(data) {
+            document.getElementById('totalPets').textContent = data.total_pets || 0;
+            document.getElementById('totalUsers').textContent = data.total_users || 0;
+            document.getElementById('totalStories').textContent = data.total_stories || 0;
+            document.getElementById('resolvedCases').textContent = data.resolved_cases || 0;
+        }
+
+        // Create status distribution chart
+        function createStatusChart(data) {
+            const ctx = document.getElementById('statusChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: ['Lost', 'Found', 'Adoption'],
+                    datasets: [{
+                        data: [
+                            data.status_distribution?.lost || 0,
+                            data.status_distribution?.found || 0,
+                            data.status_distribution?.adopt || 0
+                        ],
+                        backgroundColor: [
+                            '#ef4444',
+                            '#10b981',
+                            '#3b82f6'
+                        ]
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false
+                }
+            });
+        }
+
+        // Create trends chart
+        function createTrendsChart(data) {
+            const ctx = document.getElementById('trendsChart').getContext('2d');
+            const monthlyData = data.monthly_data || [];
+            
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: monthlyData.map(item => item.month),
+                    datasets: [
+                        {
+                            label: 'Lost',
+                            data: monthlyData.map(item => item.lost),
+                            backgroundColor: '#ef4444'
+                        },
+                        {
+                            label: 'Found',
+                            data: monthlyData.map(item => item.found),
+                            backgroundColor: '#10b981'
+                        },
+                        {
+                            label: 'Adopted',
+                            data: monthlyData.map(item => item.adopted),
+                            backgroundColor: '#3b82f6'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+
+        // Update recent activity
+        function updateRecentActivity() {
+            const activities = [
+                { icon: '🐕', text: 'New pet "Buddy" reported lost in Downtown', time: '2 hours ago' },
+                { icon: '✅', text: 'Pet "Luna" successfully reunited with owner', time: '4 hours ago' },
+                { icon: '💖', text: 'New adoption story shared by user "Sarah"', time: '6 hours ago' },
+                { icon: '🔔', text: 'Admin notification: 3 new pet reports pending review', time: '8 hours ago' }
+            ];
+
+            const container = document.getElementById('recentActivity');
+            container.innerHTML = activities.map(activity => `
+                <div class="flex items-center justify-between py-3 border-b border-gray-100 last:border-b-0">
+                    <div class="flex items-center space-x-3">
+                        <span class="text-xl">${activity.icon}</span>
+                        <span class="text-gray-700">${activity.text}</span>
+                    </div>
+                    <span class="text-sm text-gray-500">${activity.time}</span>
+                </div>
+            `).join('');
+        }
+
+        // Initialize dashboard
+        async function initDashboard() {
+            console.log('🚀 Initializing Admin Dashboard...');
+            
+            // Login as admin
+            const token = await loginAdmin();
+            if (!token) {
+                alert('Failed to login as admin. Please check if the backend is running.');
+                return;
+            }
+            
+            console.log('✅ Admin login successful');
+            
+            // Fetch dashboard data
+            const dashboardData = await fetchDashboardData(token);
+            if (!dashboardData) {
+                alert('Failed to fetch dashboard data.');
+                return;
+            }
+            
+            console.log('✅ Dashboard data loaded:', dashboardData);
+            
+            // Update UI
+            updateStats(dashboardData);
+            createStatusChart(dashboardData);
+            createTrendsChart(dashboardData);
+            updateRecentActivity();
+            
+            console.log('✅ Dashboard initialized successfully!');
+        }
+
+        // Start the dashboard when page loads
+        document.addEventListener('DOMContentLoaded', initDashboard);
+    </script>
+</body>
+</html>

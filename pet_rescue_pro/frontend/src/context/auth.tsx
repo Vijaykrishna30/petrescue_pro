@@ -1,152 +1,200 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import api from '../lib/api';
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { toast } from 'react-toastify'
+import { apiHelpers, handleApiError } from '../lib/api'
+import { STORAGE_KEYS } from '../utils/constants'
 
-type User = {
-  id: number;
-  username: string;
-  email: string;
-  role: string;
-};
+export interface User {
+  id: number
+  username: string
+  email: string
+  role: string
+  first_name?: string
+  last_name?: string
+  phone?: string
+  address?: string
+  created_on: string
+}
 
-type AuthContextValue = {
-  user: User | null;
-  loading: boolean;
-  // login accepts email (used as username) and password
-  login: (username: string, password: string) => Promise<void>;
-  logout: () => void;
-  // register accepts the payload; the implementation will retry with password_confirm if required by server
-  register: (payload: any) => Promise<void>;
-};
+interface AuthContextValue {
+  user: User | null
+  loading: boolean
+  isAuthenticated: boolean
+  login: (username: string, password: string) => Promise<void>
+  logout: () => void
+  register: (payload: any) => Promise<void>
+  updateUser: (userData: Partial<User>) => void
+  refreshUser: () => Promise<void>
+}
 
-const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+const AuthContext = createContext<AuthContextValue | undefined>(undefined)
 
 export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
-  return ctx;
+  const context = useContext(AuthContext)
+  if (!context) {
+    throw new Error('useAuth must be used within AuthProvider')
+  }
+  return context
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<User | null>(null)
+  const [loading, setLoading] = useState(true)
 
+  const isAuthenticated = !!user
+
+  // Initialize auth state
   useEffect(() => {
-    const token = localStorage.getItem('access');
-    if (token) {
-      api
-        .get('/user-details/')
-        .then((res) => setUser(res.data))
-        .catch(() => setUser(null))
-        .finally(() => setLoading(false));
-    } else {
-      setLoading(false);
-    }
-  }, []);
-
-  async function login(username: string, password: string) {
-    // Try the primary token endpoint first (/auth/token/ for simplejwt)
-    let tokenResp: any = null
-    try {
-      tokenResp = await api.post('/auth/token/', { username, password })
-    } catch (err: any) {
-      // If token endpoint not present or returned 404/405, try legacy /auth/login/
-      const status = err?.response?.status
-      if (status === 404 || status === 405) {
+    const initializeAuth = async () => {
+      const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN)
+      
+      if (token) {
         try {
-          tokenResp = await api.post('/auth/login/', { username, password })
-        } catch (err2: any) {
-          // If legacy login accepts `email` instead of `username`, try that before failing
-          const status2 = err2?.response?.status
-          if (status2 === 400) {
-            try {
-              tokenResp = await api.post('/auth/login/', { email: username, password })
-            } catch (err3) {
-              throw err3
-            }
-          } else {
-            throw err2
-          }
+          const response = await apiHelpers.getUserDetails()
+          setUser(response.data)
+        } catch (error) {
+          console.error('Failed to fetch user details:', error)
+          // Clear invalid tokens
+          localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN)
+          localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN)
+          setUser(null)
         }
-      } else {
-        // For other errors, rethrow to be handled by caller
-        throw err
       }
+      
+      setLoading(false)
     }
 
-    // Normalize token responses: simplejwt returns { access, refresh }
-    // older endpoints may return { token } or { key } or { access }
-    const data = tokenResp?.data || {}
-    if (data.access) {
-      localStorage.setItem('access', data.access)
-      if (data.refresh) localStorage.setItem('refresh', data.refresh)
-    } else if (data.token || data.key) {
-      const t = data.token || data.key
-      localStorage.setItem('access', t)
-    } else {
-      // Unexpected token shape
-      throw new Error('Unexpected token response from server')
-    }
+    initializeAuth()
+  }, [])
 
-    const userRes = await api.get('/user-details/')
-    setUser(userRes.data)
-  }
-
-  function logout() {
-    localStorage.removeItem('access');
-    localStorage.removeItem('refresh');
-    setUser(null);
-  }
-
-  async function register(payload: any) {
+  const login = useCallback(async (username: string, password: string) => {
     try {
-      const res = await api.post('/auth/register/', payload)
-      const data = res?.data || {}
-      // If registration response contains a token or user, use it to set auth state immediately
-      const access = data.access || data.token || data.key || null
-      if (access) {
-        localStorage.setItem('access', access)
-        if (data.refresh) localStorage.setItem('refresh', data.refresh)
-        // if user object returned, set it, otherwise fetch user-details
-        if (data.user) setUser(data.user)
-        else {
-          try {
-            const userRes = await api.get('/user-details/')
-            setUser(userRes.data)
-          } catch (_) {
-            // ignore
-          }
-        }
+      setLoading(true)
+      const response = await apiHelpers.login({ username, password })
+      const { access, refresh } = response.data
+
+      // Store tokens
+      localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, access)
+      if (refresh) {
+        localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refresh)
       }
-      return
-    } catch (err: any) {
-      const data = err?.response?.data
-      // If server requires password_confirm, retry with that field set
-      if (data && (data.password_confirm || data.password_confirm === undefined) && payload.password) {
-        const retry = { ...payload, password_confirm: payload.password }
-        const res2 = await api.post('/auth/register/', retry)
-        const data2 = res2?.data || {}
-        const access2 = data2.access || data2.token || data2.key || null
-        if (access2) {
-          localStorage.setItem('access', access2)
-          if (data2.refresh) localStorage.setItem('refresh', data2.refresh)
-          if (data2.user) setUser(data2.user)
-          else {
-            try {
-              const userRes = await api.get('/user-details/')
-              setUser(userRes.data)
-            } catch (_) {}
-          }
-        }
-        return
-      }
-      // otherwise rethrow for UI to handle
-      throw err
+
+      // Fetch user details
+      const userResponse = await apiHelpers.getUserDetails()
+      setUser(userResponse.data)
+
+      toast.success('Welcome back!')
+    } catch (error) {
+      const errorMessage = handleApiError(error)
+      toast.error(errorMessage)
+      throw error
+    } finally {
+      setLoading(false)
     }
+  }, [])
+
+  const logout = useCallback(() => {
+    // Clear tokens
+    localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN)
+    localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN)
+    
+    // Clear user state
+    setUser(null)
+    
+    toast.info('You have been logged out')
+  }, [])
+
+  const register = useCallback(async (payload: any) => {
+    try {
+      setLoading(true)
+      
+      // Ensure username matches email for login compatibility
+      const registrationData = {
+        ...payload,
+        username: payload.username || payload.email,
+      }
+
+      const response = await apiHelpers.register(registrationData)
+      const data = response.data
+
+      // Check if registration returns tokens (auto-login)
+      if (data.access || data.token) {
+        const token = data.access || data.token
+        localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, token)
+        
+        if (data.refresh) {
+          localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, data.refresh)
+        }
+
+        // Fetch user details if not included
+        if (data.user) {
+          setUser(data.user)
+        } else {
+          try {
+            const userResponse = await apiHelpers.getUserDetails()
+            setUser(userResponse.data)
+          } catch (error) {
+            console.error('Failed to fetch user after registration:', error)
+          }
+        }
+
+        toast.success('Registration successful! Welcome to PetRescue Pro!')
+      } else {
+        toast.success('Registration successful! Please log in.')
+      }
+    } catch (error: any) {
+      // Handle password confirmation retry
+      const errorData = error?.response?.data
+      if (errorData && payload.password && !payload.password_confirm) {
+        try {
+          const retryPayload = { ...payload, password_confirm: payload.password }
+          await register(retryPayload)
+          return
+        } catch (retryError) {
+          const errorMessage = handleApiError(retryError)
+          toast.error(errorMessage)
+          throw retryError
+        }
+      }
+
+      const errorMessage = handleApiError(error)
+      toast.error(errorMessage)
+      throw error
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  const updateUser = useCallback((userData: Partial<User>) => {
+    setUser(prevUser => prevUser ? { ...prevUser, ...userData } : null)
+  }, [])
+
+  const refreshUser = useCallback(async () => {
+    if (!isAuthenticated) return
+
+    try {
+      const response = await apiHelpers.getUserDetails()
+      setUser(response.data)
+    } catch (error) {
+      console.error('Failed to refresh user data:', error)
+      const errorMessage = handleApiError(error)
+      toast.error(errorMessage)
+    }
+  }, [isAuthenticated])
+
+  const value: AuthContextValue = {
+    user,
+    loading,
+    isAuthenticated,
+    login,
+    logout,
+    register,
+    updateUser,
+    refreshUser,
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, register }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
-  );
-};
+  )
+}
