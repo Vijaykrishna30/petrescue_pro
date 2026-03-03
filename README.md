@@ -157,9 +157,3 @@ http://localhost:3000/
 
 Vijaykrishna Tadiboyina  
 B.Tech – Data Science
-
-
-
-
-GitHub: https://github.com/Vijaykrishna30  
-LinkedIn: (Add your LinkedIn URL here)
